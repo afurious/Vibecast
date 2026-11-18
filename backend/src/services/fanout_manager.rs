@@ -17,7 +17,7 @@ pub struct DestinationTarget {
 
 #[derive(Clone)]
 pub struct FanoutManager {
-    active_relays: Arc<Mutex<HashMap<String, Child>>>,
+    active_relays: Arc<Mutex<HashMap<String, Vec<Child>>>>,
     active_sources: Arc<Mutex<HashMap<String, (Child, Option<ChildStdin>)>>>,
     stream_metadata: Arc<Mutex<HashMap<String, (String, String)>>>,
 }
@@ -64,26 +64,44 @@ impl FanoutManager {
         info!("Starting browser WebM -> RTMP ingest for key {}", ingest_key);
         let mut child = tokio::process::Command::new("ffmpeg")
             .args([
-                "-fflags",
-                "+genpts+igndts",
                 "-f",
                 "webm",
                 "-i",
                 "pipe:0",
+                "-vf",
+                "fps=30,scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
                 "-c:v",
                 "libx264",
                 "-preset",
-                "ultrafast",
+                "veryfast",
                 "-tune",
                 "zerolatency",
+                "-profile:v",
+                "main",
+                "-level",
+                "3.1",
                 "-pix_fmt",
                 "yuv420p",
+                "-r",
+                "30",
                 "-g",
-                "60",
+                "30",
+                "-keyint_min",
+                "30",
+                "-sc_threshold",
+                "0",
                 "-b:v",
                 "2500k",
+                "-maxrate",
+                "2500k",
+                "-bufsize",
+                "5000k",
+                "-af",
+                "aresample=async=1:first_pts=0",
                 "-c:a",
                 "aac",
+                "-ac",
+                "2",
                 "-ar",
                 "44100",
                 "-b:a",
@@ -92,6 +110,8 @@ impl FanoutManager {
                 &title_meta,
                 "-metadata",
                 &desc_meta,
+                "-flvflags",
+                "no_duration_filesize",
                 "-f",
                 "flv",
                 local_ingest_url,
@@ -146,17 +166,33 @@ impl FanoutManager {
                 "-c:v",
                 "libx264",
                 "-preset",
-                "ultrafast",
+                "veryfast",
                 "-tune",
                 "zerolatency",
+                "-profile:v",
+                "main",
+                "-level",
+                "3.1",
                 "-pix_fmt",
                 "yuv420p",
+                "-r",
+                "30",
                 "-g",
-                "60",
+                "30",
+                "-keyint_min",
+                "30",
+                "-sc_threshold",
+                "0",
                 "-b:v",
                 "2500k",
+                "-maxrate",
+                "2500k",
+                "-bufsize",
+                "5000k",
                 "-c:a",
                 "aac",
+                "-ac",
+                "2",
                 "-ar",
                 "44100",
                 "-b:a",
@@ -165,6 +201,8 @@ impl FanoutManager {
                 &title_meta,
                 "-metadata",
                 &desc_meta,
+                "-flvflags",
+                "no_duration_filesize",
                 "-f",
                 "flv",
                 local_ingest_url,
@@ -199,48 +237,56 @@ impl FanoutManager {
             return Ok(());
         }
 
-        let tee_outputs: Vec<String> = targets
-            .iter()
-            .map(|t| format!("[f=flv:onfail=ignore]{}", t.full_rtmp_url))
-            .collect();
+        self.stop_fanout_relay(ingest_key).await?;
 
-        let pipe_string = tee_outputs.join("|");
         info!(
-            "Spawning FFmpeg fan-out for key {} to {} destinations",
+            "Spawning direct FFmpeg fan-out relays for key {} to {} destinations",
             ingest_key,
             targets.len()
         );
 
-        let child = tokio::process::Command::new("ffmpeg")
-            .args([
-                "-i",
-                local_ingest_url,
-                "-c",
-                "copy",
-                "-flags",
-                "+global_header",
-                "-map",
-                "0",
-                "-f",
-                "tee",
-                &pipe_string,
-            ])
-            .spawn()?;
+        let mut children: Vec<Child> = Vec::new();
+
+        for target in targets {
+            info!("Starting fan-out relay for platform {}", target.platform);
+            match tokio::process::Command::new("ffmpeg")
+                .args([
+                    "-i",
+                    local_ingest_url,
+                    "-c:v",
+                    "copy",
+                    "-c:a",
+                    "copy",
+                    "-flvflags",
+                    "no_duration_filesize",
+                    "-f",
+                    "flv",
+                    &target.full_rtmp_url,
+                ])
+                .spawn()
+            {
+                Ok(child) => children.push(child),
+                Err(e) => error!(
+                    "Failed to spawn fan-out process for platform {}: {}",
+                    target.platform, e
+                ),
+            }
+        }
 
         let mut relays = self.active_relays.lock().await;
-        if let Some(mut old_child) = relays.insert(ingest_key.to_string(), child) {
-            let _ = old_child.kill().await;
-        }
+        relays.insert(ingest_key.to_string(), children);
 
         return Ok(());
     }
 
     pub async fn stop_fanout_relay(&self, ingest_key: &str) -> Result<()> {
         let mut relays = self.active_relays.lock().await;
-        if let Some(mut child) = relays.remove(ingest_key) {
-            info!("Stopping FFmpeg fan-out for ingest key {}", ingest_key);
-            if let Err(e) = child.kill().await {
-                error!("Error killing fan-out process: {}", e);
+        if let Some(children) = relays.remove(ingest_key) {
+            info!("Stopping FFmpeg fan-out relays for ingest key {}", ingest_key);
+            for mut child in children {
+                if let Err(e) = child.kill().await {
+                    error!("Error killing fan-out process: {}", e);
+                }
             }
         }
         return Ok(());

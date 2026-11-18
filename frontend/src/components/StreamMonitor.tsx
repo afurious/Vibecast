@@ -73,6 +73,15 @@ export function StreamMonitor({
   }, [isLive, broadcastMode]);
 
   useEffect(() => {
+    if ((broadcastMode === "camera" || broadcastMode === "screen") && videoRef.current && mediaStreamRef.current) {
+      videoRef.current.srcObject = mediaStreamRef.current;
+      void videoRef.current.play().catch(() => {
+        // Ignore autoplay warning on muted element
+      });
+    }
+  }, [broadcastMode]);
+
+  useEffect(() => {
     return () => {
       if (recorderRef.current && recorderRef.current.state !== "inactive") {
         recorderRef.current.stop();
@@ -152,17 +161,24 @@ export function StreamMonitor({
       }
 
       mediaStreamRef.current = stream;
+      setBroadcastMode(mode);
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
+        void videoRef.current.play().catch(() => {});
       }
 
-      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")
-        ? "video/webm;codecs=vp8,opus"
-        : "video/webm";
+      const preferredTypes = [
+        "video/webm;codecs=h264,opus",
+        "video/webm;codecs=vp8,opus",
+        "video/webm",
+      ];
+      const mimeType =
+        preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || "video/webm";
 
       const recorder = new MediaRecorder(stream, {
         mimeType,
         videoBitsPerSecond: 2500000,
+        audioBitsPerSecond: 128000,
       });
 
       uploadChainRef.current = Promise.resolve();
@@ -193,9 +209,8 @@ export function StreamMonitor({
         void handleStopBroadcast();
       });
 
-      recorder.start(500);
+      recorder.start(250);
       recorderRef.current = recorder;
-      setBroadcastMode(mode);
       setTimeout(() => {
         if (onStreamStateChange) onStreamStateChange();
       }, 1500);
