@@ -1,0 +1,70 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vibecast-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vibecast
+      POSTGRES_PASSWORD: vibecast_secret
+      POSTGRES_DB: vibecast_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vibecast -d vibecast_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mediamtx:
+    image: bluenviron/mediamtx:latest-ffmpeg
+    container_name: vibecast-mediamtx
+    restart: unless-stopped
+    ports:
+      - "1935:1935" # RTMP ingest
+      - "8889:8889" # WebRTC/WHIP ingest
+      - "8554:8554" # RTSP
+    volumes:
+      - ./media-server/mediamtx.yml:/mediamtx.yml:ro
+    depends_on:
+      - backend
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: vibecast-backend
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgres://vibecast:vibecast_secret@postgres:5432/vibecast_db
+      PORT: "8080"
+      RUST_LOG: info
+      JWT_SECRET: super_secret_jwt_key_at_least_32_bytes_long_here
+      ENCRYPTION_KEY_HEX: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      MEDIAMTX_INGEST_HOST: mediamtx
+      MEDIAMTX_RTMP_PORT: "1935"
+      PUBLIC_STREAM_DOMAIN: localhost
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: vibecast-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8080
+      NEXT_PUBLIC_INGEST_RTMP: rtmp://localhost:1935/live
+      NEXT_PUBLIC_INGEST_WHIP: http://localhost:8889/live
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:

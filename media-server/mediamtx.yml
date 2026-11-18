@@ -1,0 +1,9 @@
+logLevel: info
+rtmpAddress: :1935
+webrtcAddress: :8889
+
+paths:
+  ~^live/(?P<key>.+)$:
+    runOnReady: curl -X POST http://backend:8080/api/internal/stream-started -H "Content-Type: application/json" -d "{\"ingest_key\":\"$G1\"}"
+    runOnReadyRestart: no
+    runOnNotReady: curl -X POST http://backend:8080/api/internal/stream-stopped -H "Content-Type: application/json" -d "{\"ingest_key\":\"$G1\"}"
