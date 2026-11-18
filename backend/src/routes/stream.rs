@@ -197,10 +197,17 @@ pub async fn handle_stream_started(
             continue;
         }
 
-        if !base_url.ends_with('/') {
-            base_url.push('/');
-        }
-        let full_rtmp_url = format!("{}{}", base_url, stream_key);
+        let full_rtmp_url = if stream_key.starts_with("auto_oauth_") {
+            format!(
+                "rtmp://{}:{}/egress/{}",
+                state.mediamtx_host, state.mediamtx_rtmp_port, stream_key
+            )
+        } else {
+            if !base_url.ends_with('/') {
+                base_url.push('/');
+            }
+            format!("{}{}", base_url, stream_key)
+        };
 
         targets.push(DestinationTarget {
             platform: acc.platform,

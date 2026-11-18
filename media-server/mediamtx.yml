@@ -7,3 +7,4 @@ paths:
     runOnAvailable: 'wget -qO- --header="Content-Type: application/json" --post-data="{\"ingest_key\":\"$G1\"}" http://backend:8080/api/internal/stream-started'
     runOnAvailableRestart: no
     runOnUnavailable: 'wget -qO- --header="Content-Type: application/json" --post-data="{\"ingest_key\":\"$G1\"}" http://backend:8080/api/internal/stream-stopped'
+  "~^egress/(.+)$": {}

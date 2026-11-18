@@ -81,8 +81,8 @@ export const PLATFORMS: PlatformDefinition[] = [
   {
     id: "tiktok",
     name: "TikTok LIVE",
-    isOAuth: false,
-    badge: "RTMP Drawer",
+    isOAuth: true,
+    badge: "1-Click OAuth / RTMP",
     color: "bg-pink-600",
     rtmpConfig: {
       id: "tiktok",
@@ -96,8 +96,8 @@ export const PLATFORMS: PlatformDefinition[] = [
   {
     id: "instagram",
     name: "Instagram Live",
-    isOAuth: false,
-    badge: "RTMP Drawer",
+    isOAuth: true,
+    badge: "1-Click OAuth / RTMP",
     color: "bg-rose-500",
     rtmpConfig: {
       id: "instagram",
@@ -111,8 +111,8 @@ export const PLATFORMS: PlatformDefinition[] = [
   {
     id: "kick",
     name: "Kick",
-    isOAuth: false,
-    badge: "RTMP Drawer",
+    isOAuth: true,
+    badge: "1-Click OAuth / RTMP",
     color: "bg-emerald-600",
     rtmpConfig: {
       id: "kick",

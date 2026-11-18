@@ -136,6 +136,11 @@ export default function DashboardPage(): React.JSX.Element {
       });
       if (res.ok) {
         const data = await res.json();
+        if (data.auto_connected) {
+          setErrorMessage(null);
+          await Promise.all([fetchDestinations(token), fetchStreamStatus(token)]);
+          return;
+        }
         if (data.url) {
           window.location.href = data.url;
         }
