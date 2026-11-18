@@ -16,7 +16,7 @@ mod services;
 use crypto::CryptoService;
 use routes::{
     auth::{login, me, signup},
-    oauth::{connect_platform, oauth_callback},
+    oauth::{configure_oauth_platform, connect_platform, oauth_callback},
     rtmp_custom::{delete_destination, list_destinations, save_custom_rtmp, toggle_destination},
     stream::{
         get_stream_status, handle_stream_started, handle_stream_stopped, push_browser_chunk,
@@ -121,6 +121,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/auth/me", get(me))
         // OAuth Routes
         .route("/api/oauth/connect/:platform", get(connect_platform))
+        .route("/api/oauth/configure/:platform", post(configure_oauth_platform))
         .route("/api/oauth/callback/:platform", get(oauth_callback))
         // Destination Management Routes
         .route("/api/destinations", get(list_destinations))

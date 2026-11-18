@@ -142,6 +142,19 @@ pub async fn handle_stream_started(
 
         let mut base_url = acc.rtmp_ingest_url.trim().to_string();
 
+        // If Twitch has an Access Token, automatically update the Twitch stream title
+        if acc.platform == "twitch" {
+            if let Some(access_token) = acc
+                .encrypted_access_token
+                .as_ref()
+                .and_then(|enc| state.crypto.decrypt(enc).ok())
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+                .filter(|t| !t.trim().is_empty())
+            {
+                let _ = state.twitch.update_channel_title(&access_token, &live_title).await;
+            }
+        }
+
         // If Facebook has an Access Token, automatically create a LIVE_NOW post with the user's Title & Description
         if acc.platform == "facebook" {
             let maybe_token = acc

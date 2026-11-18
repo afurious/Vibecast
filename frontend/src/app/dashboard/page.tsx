@@ -36,6 +36,7 @@ export default function DashboardPage(): React.JSX.Element {
     started_at: null,
   });
   const [activeModalPlatform, setActiveModalPlatform] = useState<RtmpPlatformConfig | null>(null);
+  const [modalInitialMode, setModalInitialMode] = useState<"oauth" | "rtmp">("rtmp");
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -136,19 +137,26 @@ export default function DashboardPage(): React.JSX.Element {
       });
       if (res.ok) {
         const data = await res.json();
-        if (data.auto_connected) {
-          setErrorMessage(null);
-          await Promise.all([fetchDestinations(token), fetchStreamStatus(token)]);
-          return;
-        }
         if (data.url) {
           window.location.href = data.url;
+          return;
+        }
+        if (data.needs_oauth_setup) {
+          const fallbackPlatform = PLATFORMS.find((p) => p.id === platform);
+          if (fallbackPlatform?.rtmpConfig) {
+            setErrorMessage(null);
+            setModalInitialMode("oauth");
+            setActiveModalPlatform(fallbackPlatform.rtmpConfig);
+            setIsModalOpen(true);
+            return;
+          }
         }
       } else {
         const errData = await res.json().catch(() => ({}));
         const fallbackPlatform = PLATFORMS.find((p) => p.id === platform);
         if (fallbackPlatform?.rtmpConfig) {
           setErrorMessage(null);
+          setModalInitialMode("rtmp");
           setActiveModalPlatform(fallbackPlatform.rtmpConfig);
           setIsModalOpen(true);
           return;
@@ -165,8 +173,41 @@ export default function DashboardPage(): React.JSX.Element {
 
   const handleOpenRtmpDrawer = (platformConfig: RtmpPlatformConfig): void => {
     setErrorMessage(null);
+    setModalInitialMode("rtmp");
     setActiveModalPlatform(platformConfig);
     setIsModalOpen(true);
+  };
+
+  const handleConfigureOAuth = async (
+    platform: string,
+    clientId: string,
+    clientSecret: string,
+    redirectUri: string
+  ): Promise<void> => {
+    const token = getAuthToken();
+    if (!token) throw new Error("Unauthorized");
+
+    const res = await fetch(`${apiUrl}/api/oauth/configure/${platform}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+      }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || "Failed to save OAuth configuration");
+    }
+
+    if (data.url) {
+      window.location.href = data.url;
+    }
   };
 
   const handleSaveRtmp = async (
@@ -323,12 +364,14 @@ export default function DashboardPage(): React.JSX.Element {
         />
       </main>
 
-      {/* RTMP Modal Drawer */}
+      {/* RTMP / OAuth Modal Drawer */}
       <RtmpModal
         platform={activeModalPlatform}
         isOpen={isModalOpen}
+        initialMode={modalInitialMode}
         onClose={(): void => setIsModalOpen(false)}
         onSave={handleSaveRtmp}
+        onConfigureOAuth={handleConfigureOAuth}
       />
     </div>
   );

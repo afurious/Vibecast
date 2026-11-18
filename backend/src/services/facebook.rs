@@ -2,6 +2,8 @@
 use anyhow::{anyhow, Result};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use tokio::sync::RwLock;
 
 // === Data Structures
 #[derive(Debug, Serialize, Deserialize)]
@@ -26,12 +28,17 @@ struct FacebookLiveVideoResponse {
     pub secure_stream_url: Option<String>,
 }
 
-#[derive(Clone)]
-pub struct FacebookService {
-    client: Client,
+#[derive(Clone, Debug)]
+struct OAuthCreds {
     app_id: String,
     app_secret: String,
     redirect_uri: String,
+}
+
+#[derive(Clone)]
+pub struct FacebookService {
+    client: Client,
+    creds: Arc<RwLock<OAuthCreds>>,
 }
 
 // === Facebook Service Implementation
@@ -43,27 +50,54 @@ impl FacebookService {
     ) -> FacebookService {
         return FacebookService {
             client: Client::new(),
-            app_id,
-            app_secret,
-            redirect_uri,
+            creds: Arc::new(RwLock::new(OAuthCreds {
+                app_id,
+                app_secret,
+                redirect_uri,
+            })),
         };
     }
 
-    pub fn is_configured(&self) -> bool {
-        return !self.app_id.trim().is_empty() && !self.app_id.starts_with("your_");
+    pub async fn update_credentials(
+        &self,
+        app_id: String,
+        app_secret: String,
+        redirect_uri: Option<String>,
+    ) {
+        let mut c = self.creds.write().await;
+        c.app_id = app_id.trim().to_string();
+        c.app_secret = app_secret.trim().to_string();
+        if let Some(uri) = redirect_uri.filter(|u| !u.trim().is_empty()) {
+            c.redirect_uri = uri.trim().to_string();
+        }
     }
 
-    pub fn get_authorization_url(&self, state: &str) -> String {
+    pub async fn is_configured(&self) -> bool {
+        let c = self.creds.read().await;
+        return !c.app_id.trim().is_empty()
+            && !c.app_id.starts_with("your_")
+            && !c.app_secret.trim().is_empty()
+            && !c.app_secret.starts_with("your_");
+    }
+
+    pub async fn get_authorization_url(&self, state: &str) -> String {
+        let c = self.creds.read().await;
         return format!(
             "https://www.facebook.com/v19.0/dialog/oauth?client_id={}&redirect_uri={}&scope=publish_video,pages_manage_posts,pages_show_list&state={}",
-            self.app_id, self.redirect_uri, state
+            urlencoding::encode(&c.app_id),
+            urlencoding::encode(&c.redirect_uri),
+            urlencoding::encode(state)
         );
     }
 
     pub async fn exchange_code_for_token(&self, code: &str) -> Result<FacebookTokenResponse> {
+        let c = self.creds.read().await.clone();
         let url = format!(
             "https://graph.facebook.com/v19.0/oauth/access_token?client_id={}&redirect_uri={}&client_secret={}&code={}",
-            self.app_id, self.redirect_uri, self.app_secret, code
+            urlencoding::encode(&c.app_id),
+            urlencoding::encode(&c.redirect_uri),
+            urlencoding::encode(&c.app_secret),
+            urlencoding::encode(code)
         );
 
         let res = self.client.get(&url).send().await?;

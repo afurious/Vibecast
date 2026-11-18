@@ -2,6 +2,8 @@
 use anyhow::{anyhow, Result};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use tokio::sync::RwLock;
 
 // === Data Structures
 #[derive(Debug, Serialize, Deserialize)]
@@ -67,12 +69,17 @@ struct CreateLiveStreamResponse {
     pub cdn: LiveStreamCdnResponse,
 }
 
-#[derive(Clone)]
-pub struct YouTubeService {
-    client: Client,
+#[derive(Clone, Debug)]
+struct OAuthCreds {
     client_id: String,
     client_secret: String,
     redirect_uri: String,
+}
+
+#[derive(Clone)]
+pub struct YouTubeService {
+    client: Client,
+    creds: Arc<RwLock<OAuthCreds>>,
 }
 
 // === YouTube Service Implementation
@@ -84,30 +91,54 @@ impl YouTubeService {
     ) -> YouTubeService {
         return YouTubeService {
             client: Client::new(),
-            client_id,
-            client_secret,
-            redirect_uri,
+            creds: Arc::new(RwLock::new(OAuthCreds {
+                client_id,
+                client_secret,
+                redirect_uri,
+            })),
         };
     }
 
-    pub fn is_configured(&self) -> bool {
-        return !self.client_id.trim().is_empty() && !self.client_id.starts_with("your_");
+    pub async fn update_credentials(
+        &self,
+        client_id: String,
+        client_secret: String,
+        redirect_uri: Option<String>,
+    ) {
+        let mut c = self.creds.write().await;
+        c.client_id = client_id.trim().to_string();
+        c.client_secret = client_secret.trim().to_string();
+        if let Some(uri) = redirect_uri.filter(|u| !u.trim().is_empty()) {
+            c.redirect_uri = uri.trim().to_string();
+        }
     }
 
-    pub fn get_authorization_url(&self, state: &str) -> String {
+    pub async fn is_configured(&self) -> bool {
+        let c = self.creds.read().await;
+        return !c.client_id.trim().is_empty()
+            && !c.client_id.starts_with("your_")
+            && !c.client_secret.trim().is_empty()
+            && !c.client_secret.starts_with("your_");
+    }
+
+    pub async fn get_authorization_url(&self, state: &str) -> String {
+        let c = self.creds.read().await;
         return format!(
             "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fyoutube.force-ssl&access_type=offline&prompt=consent&state={}",
-            self.client_id, self.redirect_uri, state
+            urlencoding::encode(&c.client_id),
+            urlencoding::encode(&c.redirect_uri),
+            urlencoding::encode(state)
         );
     }
 
     pub async fn exchange_code_for_token(&self, code: &str) -> Result<GoogleTokenResponse> {
+        let c = self.creds.read().await.clone();
         let params = [
-            ("client_id", self.client_id.as_str()),
-            ("client_secret", self.client_secret.as_str()),
+            ("client_id", c.client_id.as_str()),
+            ("client_secret", c.client_secret.as_str()),
             ("code", code),
             ("grant_type", "authorization_code"),
-            ("redirect_uri", self.redirect_uri.as_str()),
+            ("redirect_uri", c.redirect_uri.as_str()),
         ];
 
         let res = self
@@ -127,9 +158,10 @@ impl YouTubeService {
     }
 
     pub async fn refresh_access_token(&self, refresh_token: &str) -> Result<GoogleTokenResponse> {
+        let c = self.creds.read().await.clone();
         let params = [
-            ("client_id", self.client_id.as_str()),
-            ("client_secret", self.client_secret.as_str()),
+            ("client_id", c.client_id.as_str()),
+            ("client_secret", c.client_secret.as_str()),
             ("refresh_token", refresh_token),
             ("grant_type", "refresh_token"),
         ];

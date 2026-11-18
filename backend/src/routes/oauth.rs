@@ -18,9 +18,15 @@ use crate::{
 #[derive(Debug, Serialize)]
 pub struct OAuthConnectResponse {
     pub url: Option<String>,
-    pub auto_connected: bool,
+    pub needs_oauth_setup: bool,
     pub platform: String,
-    pub username: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ConfigureOAuthRequest {
+    pub client_id: String,
+    pub client_secret: String,
+    pub redirect_uri: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -39,114 +45,104 @@ pub async fn connect_platform(
     let platform = platform.to_lowercase();
     let state_token = format!("{}:{}", auth.user_id, platform);
 
-    // If real OAuth credentials are configured in .env, use standard OAuth redirect flow
     let configured_auth_url = match platform.as_str() {
-        "twitch" if state.twitch.is_configured() => {
-            Some(state.twitch.get_authorization_url(&state_token))
+        "twitch" => {
+            if state.twitch.is_configured().await {
+                Some(state.twitch.get_authorization_url(&state_token).await)
+            } else {
+                None
+            }
         }
-        "youtube" if state.youtube.is_configured() => {
-            Some(state.youtube.get_authorization_url(&state_token))
+        "youtube" => {
+            if state.youtube.is_configured().await {
+                Some(state.youtube.get_authorization_url(&state_token).await)
+            } else {
+                None
+            }
         }
-        "facebook" if state.facebook.is_configured() => {
-            Some(state.facebook.get_authorization_url(&state_token))
+        "facebook" => {
+            if state.facebook.is_configured().await {
+                Some(state.facebook.get_authorization_url(&state_token).await)
+            } else {
+                None
+            }
         }
-        _ => None,
+        _ => {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": "Unsupported OAuth platform" })),
+            ));
+        }
     };
 
     if let Some(auth_url) = configured_auth_url {
         return Ok(Json(OAuthConnectResponse {
             url: Some(auth_url),
-            auto_connected: false,
+            needs_oauth_setup: false,
             platform,
-            username: None,
         }));
     }
 
-    // Otherwise, perform instant 1-Click Auto-Connect bound to the authenticated user's account
-    let default_ingest_url = match platform.as_str() {
-        "twitch" => "rtmp://live.twitch.tv/app",
-        "youtube" => "rtmp://a.rtmp.youtube.com/live2",
-        "facebook" => "rtmps://live-api-s.facebook.com:443/rtmp",
-        "tiktok" => "rtmp://live-upload.tiktok.com/live",
-        "instagram" => "rtmps://live-upload.instagram.com:443/rtmp",
-        "kick" => "rtmps://fa723710ecf3.global-contribute.live-video.net:443/app",
+    return Ok(Json(OAuthConnectResponse {
+        url: None,
+        needs_oauth_setup: true,
+        platform,
+    }));
+}
+
+pub async fn configure_oauth_platform(
+    auth: AuthUser,
+    Path(platform): Path<String>,
+    State(state): State<AppState>,
+    Json(payload): Json<ConfigureOAuthRequest>,
+) -> Result<Json<OAuthConnectResponse>, (StatusCode, Json<serde_json::Value>)> {
+    let platform = platform.to_lowercase();
+    let client_id = payload.client_id.trim().to_string();
+    let client_secret = payload.client_secret.trim().to_string();
+
+    if client_id.is_empty() || client_secret.is_empty() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "Both Client ID and Client Secret are required" })),
+        ));
+    }
+
+    let state_token = format!("{}:{}", auth.user_id, platform);
+
+    let auth_url = match platform.as_str() {
+        "twitch" => {
+            state
+                .twitch
+                .update_credentials(client_id, client_secret, payload.redirect_uri)
+                .await;
+            state.twitch.get_authorization_url(&state_token).await
+        }
+        "youtube" => {
+            state
+                .youtube
+                .update_credentials(client_id, client_secret, payload.redirect_uri)
+                .await;
+            state.youtube.get_authorization_url(&state_token).await
+        }
+        "facebook" => {
+            state
+                .facebook
+                .update_credentials(client_id, client_secret, payload.redirect_uri)
+                .await;
+            state.facebook.get_authorization_url(&state_token).await
+        }
         _ => {
             return Err((
                 StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": "Unsupported platform" })),
+                Json(serde_json::json!({ "error": "Unsupported OAuth platform" })),
             ));
         }
     };
-
-    let user_row: Option<(String, String)> = sqlx::query_as(
-        r#"
-        SELECT email, ingest_stream_key FROM users WHERE id = $1
-        "#,
-    )
-    .bind(auth.user_id)
-    .fetch_optional(&state.db)
-    .await
-    .map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": e.to_string() })),
-        )
-    })?;
-
-    let (email, ingest_stream_key) = match user_row {
-        Some(row) => row,
-        None => {
-            return Err((
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({ "error": "User not found" })),
-            ));
-        }
-    };
-
-    let auto_stream_key = format!("auto_oauth_{}_{}", platform, ingest_stream_key);
-    let enc_stream_key = state
-        .crypto
-        .encrypt(auto_stream_key.as_bytes())
-        .map_err(|e| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({ "error": e.to_string() })),
-            )
-        })?;
-
-    sqlx::query(
-        r#"
-        INSERT INTO connected_accounts (
-            user_id, platform, platform_username,
-            rtmp_ingest_url, encrypted_stream_key, is_enabled
-        ) VALUES ($1, $2, $3, $4, $5, TRUE)
-        ON CONFLICT (user_id, platform)
-        DO UPDATE SET
-            platform_username = EXCLUDED.platform_username,
-            rtmp_ingest_url = EXCLUDED.rtmp_ingest_url,
-            encrypted_stream_key = EXCLUDED.encrypted_stream_key,
-            is_enabled = TRUE
-        "#,
-    )
-    .bind(auth.user_id)
-    .bind(&platform)
-    .bind(&email)
-    .bind(default_ingest_url)
-    .bind(&enc_stream_key)
-    .execute(&state.db)
-    .await
-    .map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": e.to_string() })),
-        )
-    })?;
 
     return Ok(Json(OAuthConnectResponse {
-        url: None,
-        auto_connected: true,
+        url: Some(auth_url),
+        needs_oauth_setup: false,
         platform,
-        username: Some(email),
     }));
 }
 
