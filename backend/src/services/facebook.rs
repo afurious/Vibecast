@@ -49,6 +49,10 @@ impl FacebookService {
         };
     }
 
+    pub fn is_configured(&self) -> bool {
+        return !self.app_id.trim().is_empty() && !self.app_id.starts_with("your_");
+    }
+
     pub fn get_authorization_url(&self, state: &str) -> String {
         return format!(
             "https://www.facebook.com/v19.0/dialog/oauth?client_id={}&redirect_uri={}&scope=publish_video,pages_manage_posts,pages_show_list&state={}",
@@ -90,10 +94,16 @@ impl FacebookService {
         return Ok(user_data.name);
     }
 
-    pub async fn create_live_stream_endpoint(&self, access_token: &str) -> Result<(String, String)> {
+    pub async fn create_live_stream_endpoint(
+        &self,
+        access_token: &str,
+        title: &str,
+        description: &str,
+    ) -> Result<(String, String)> {
         let params = [
             ("status", "LIVE_NOW"),
-            ("title", "VibeCast Live Broadcast"),
+            ("title", title),
+            ("description", description),
         ];
 
         let res = self

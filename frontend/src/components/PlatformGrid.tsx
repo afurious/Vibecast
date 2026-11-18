@@ -32,27 +32,51 @@ interface PlatformGridProps {
 }
 
 // === Static Platform Definitions
-const PLATFORMS: PlatformDefinition[] = [
+export const PLATFORMS: PlatformDefinition[] = [
   {
     id: "twitch",
     name: "Twitch",
     isOAuth: true,
-    badge: "1-Click OAuth",
+    badge: "1-Click OAuth / RTMP",
     color: "bg-purple-600",
+    rtmpConfig: {
+      id: "twitch",
+      name: "Twitch",
+      defaultUrl: "rtmp://live.twitch.tv/app",
+      deepLink: "https://dashboard.twitch.tv/settings/stream",
+      deepLinkLabel: "Open Twitch Creator Dashboard",
+      color: "bg-purple-600",
+    },
   },
   {
     id: "youtube",
     name: "YouTube Live",
     isOAuth: true,
-    badge: "1-Click OAuth",
+    badge: "1-Click OAuth / RTMP",
     color: "bg-red-600",
+    rtmpConfig: {
+      id: "youtube",
+      name: "YouTube Live",
+      defaultUrl: "rtmp://a.rtmp.youtube.com/live2",
+      deepLink: "https://studio.youtube.com",
+      deepLinkLabel: "Open YouTube Studio Live Control Room",
+      color: "bg-red-600",
+    },
   },
   {
     id: "facebook",
     name: "Facebook Live",
     isOAuth: true,
-    badge: "1-Click OAuth",
+    badge: "1-Click OAuth / RTMP",
     color: "bg-blue-600",
+    rtmpConfig: {
+      id: "facebook",
+      name: "Facebook Live",
+      defaultUrl: "rtmps://live-api-s.facebook.com:443/rtmp",
+      deepLink: "https://www.facebook.com/live/producer",
+      deepLinkLabel: "Open Facebook Live Producer",
+      color: "bg-blue-600",
+    },
   },
   {
     id: "tiktok",
@@ -199,12 +223,28 @@ export function PlatformGrid({
                     </button>
                   </div>
                 ) : platform.isOAuth ? (
-                  <button
-                    onClick={(): void => onConnectOAuth(platform.id)}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-semibold text-white transition"
-                  >
-                    Connect with 1-Click
-                  </button>
+                  <div className="flex items-center gap-2 w-full">
+                    <button
+                      onClick={(): void => onConnectOAuth(platform.id)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-white transition"
+                    >
+                      1-Click OAuth
+                    </button>
+                    {platform.rtmpConfig ? (
+                      <button
+                        onClick={(): void => {
+                          if (platform.rtmpConfig) {
+                            onOpenRtmpDrawer(platform.rtmpConfig);
+                          }
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-800/70 hover:bg-slate-700 border border-slate-700/60 px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white transition"
+                        title="Connect manually using RTMP Stream Key"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Stream Key
+                      </button>
+                    ) : null}
+                  </div>
                 ) : (
                   <button
                     onClick={(): void => {

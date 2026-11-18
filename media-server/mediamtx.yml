@@ -3,7 +3,7 @@ rtmpAddress: :1935
 webrtcAddress: :8889
 
 paths:
-  ~^live/(?P<key>.+)$:
-    runOnReady: curl -X POST http://backend:8080/api/internal/stream-started -H "Content-Type: application/json" -d "{\"ingest_key\":\"$G1\"}"
-    runOnReadyRestart: no
-    runOnNotReady: curl -X POST http://backend:8080/api/internal/stream-stopped -H "Content-Type: application/json" -d "{\"ingest_key\":\"$G1\"}"
+  "~^live/(?P<key>.+)$":
+    runOnAvailable: 'wget -qO- --header="Content-Type: application/json" --post-data="{\"ingest_key\":\"$G1\"}" http://backend:8080/api/internal/stream-started'
+    runOnAvailableRestart: no
+    runOnUnavailable: 'wget -qO- --header="Content-Type: application/json" --post-data="{\"ingest_key\":\"$G1\"}" http://backend:8080/api/internal/stream-stopped'

@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Radio, RefreshCw, LogOut, Cast } from "lucide-react";
-import { PlatformGrid, DestinationItem } from "@/components/PlatformGrid";
+import { PlatformGrid, DestinationItem, PLATFORMS } from "@/components/PlatformGrid";
 import { RtmpModal, RtmpPlatformConfig } from "@/components/RtmpModal";
 import { StreamMonitor } from "@/components/StreamMonitor";
 
@@ -20,6 +20,8 @@ interface StreamStatus {
   active_destinations: number;
   session_id: string | null;
   started_at: string | null;
+  title?: string | null;
+  description?: string | null;
 }
 
 // === Dashboard Component
@@ -38,7 +40,7 @@ export default function DashboardPage(): React.JSX.Element {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "";
 
   const getAuthToken = (): string | null => {
     if (typeof window !== "undefined") {
@@ -138,7 +140,17 @@ export default function DashboardPage(): React.JSX.Element {
           window.location.href = data.url;
         }
       } else {
-        setErrorMessage(`OAuth connection for ${platform} requires configured credentials`);
+        const errData = await res.json().catch(() => ({}));
+        const fallbackPlatform = PLATFORMS.find((p) => p.id === platform);
+        if (fallbackPlatform?.rtmpConfig) {
+          setErrorMessage(null);
+          setActiveModalPlatform(fallbackPlatform.rtmpConfig);
+          setIsModalOpen(true);
+          return;
+        }
+        setErrorMessage(
+          errData.error || `OAuth connection for ${platform} requires configured credentials`
+        );
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "OAuth connection failed";
@@ -147,6 +159,7 @@ export default function DashboardPage(): React.JSX.Element {
   };
 
   const handleOpenRtmpDrawer = (platformConfig: RtmpPlatformConfig): void => {
+    setErrorMessage(null);
     setActiveModalPlatform(platformConfig);
     setIsModalOpen(true);
   };
@@ -154,7 +167,8 @@ export default function DashboardPage(): React.JSX.Element {
   const handleSaveRtmp = async (
     platform: string,
     rtmpUrl: string,
-    streamKey: string
+    streamKey: string,
+    accessToken?: string
   ): Promise<void> => {
     const token = getAuthToken();
     if (!token) throw new Error("Unauthorized");
@@ -169,6 +183,7 @@ export default function DashboardPage(): React.JSX.Element {
         platform,
         rtmp_ingest_url: rtmpUrl,
         stream_key: streamKey,
+        access_token: accessToken,
       }),
     });
 
@@ -177,6 +192,7 @@ export default function DashboardPage(): React.JSX.Element {
       throw new Error(err.error || "Failed to save destination");
     }
 
+    setErrorMessage(null);
     await fetchDestinations(token);
   };
 
@@ -282,6 +298,14 @@ export default function DashboardPage(): React.JSX.Element {
           ingestKey={profile?.ingest_stream_key || ""}
           isLive={streamStatus.is_live}
           activeDestinationsCount={destinations.filter((d) => d.is_enabled).length}
+          activeTitle={streamStatus.title}
+          activeDescription={streamStatus.description}
+          onStreamStateChange={(): void => {
+            const currentToken = getAuthToken();
+            if (currentToken) {
+              void fetchStreamStatus(currentToken);
+            }
+          }}
         />
 
         {/* Social Destination Grid */}

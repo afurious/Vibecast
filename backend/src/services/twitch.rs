@@ -56,6 +56,10 @@ impl TwitchService {
         };
     }
 
+    pub fn is_configured(&self) -> bool {
+        return !self.client_id.trim().is_empty() && !self.client_id.starts_with("your_");
+    }
+
     pub fn get_authorization_url(&self, state: &str) -> String {
         return format!(
             "https://id.twitch.tv/oauth2/authorize?client_id={}&redirect_uri={}&response_type=code&scope=channel%3Aread%3Astream_key+channel%3Amanage%3Abroadcast&state={}",

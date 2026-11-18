@@ -36,9 +36,33 @@ pub async fn connect_platform(
     let state_token = format!("{}:{}", auth.user_id, platform);
 
     let auth_url = match platform.as_str() {
-        "twitch" => state.twitch.get_authorization_url(&state_token),
-        "youtube" => state.youtube.get_authorization_url(&state_token),
-        "facebook" => state.facebook.get_authorization_url(&state_token),
+        "twitch" => {
+            if !state.twitch.is_configured() {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({ "error": "Twitch OAuth client_id is not configured in .env" })),
+                ));
+            }
+            state.twitch.get_authorization_url(&state_token)
+        }
+        "youtube" => {
+            if !state.youtube.is_configured() {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({ "error": "Google/YouTube OAuth client_id is not configured in .env" })),
+                ));
+            }
+            state.youtube.get_authorization_url(&state_token)
+        }
+        "facebook" => {
+            if !state.facebook.is_configured() {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({ "error": "Facebook OAuth app_id is not configured in .env" })),
+                ));
+            }
+            state.facebook.get_authorization_url(&state_token)
+        }
         _ => {
             return Err((
                 StatusCode::BAD_REQUEST,
@@ -189,10 +213,8 @@ pub async fn oauth_callback(
             match state.facebook.exchange_code_for_token(&code).await {
                 Ok(token_data) => {
                     let username = state.facebook.fetch_user_profile(&token_data.access_token).await.unwrap_or_else(|_| "Facebook Live".to_string());
-                    let (ingest_url, stream_key) = match state.facebook.create_live_stream_endpoint(&token_data.access_token).await {
-                        Ok(res) => res,
-                        Err(_) => ("rtmps://live-api-s.facebook.com:443/rtmp".to_string(), "pending-fb-key".to_string()),
-                    };
+                    let ingest_url = "rtmps://live-api-s.facebook.com:443/rtmp".to_string();
+                    let stream_key = "auto_live_api".to_string();
 
                     let enc_access = state.crypto.encrypt(token_data.access_token.as_bytes()).unwrap_or_default();
                     let enc_stream_key = state.crypto.encrypt(stream_key.as_bytes()).unwrap_or_default();

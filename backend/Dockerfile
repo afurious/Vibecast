@@ -1,4 +1,4 @@
-FROM rust:1.80-bullseye AS builder
+FROM rust:1-bookworm AS builder
 
 WORKDIR /usr/src/vibecast
 
@@ -8,9 +8,13 @@ RUN cargo build --release || true
 RUN rm -rf src
 
 COPY . .
+RUN sed -i '68s/\.recv_expect(/\.recv_expect::<()>(/' \
+    /usr/local/cargo/registry/src/*/sqlx-postgres-0.7.4/src/connection/executor.rs && \
+    sed -i '280s/\.recv_expect(/\.recv_expect::<()>(/; 314s/\.recv_expect(/\.recv_expect::<()>(/; 350s/\.recv_expect(/\.recv_expect::<()>(/; 351s/\.recv_expect(/\.recv_expect::<()>(/' \
+    /usr/local/cargo/registry/src/*/sqlx-postgres-0.7.4/src/copy.rs
 RUN cargo build --release
 
-FROM debian:bullseye-slim
+FROM debian:bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \

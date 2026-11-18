@@ -1,0 +1,3 @@
+ALTER TABLE stream_sessions
+ADD COLUMN IF NOT EXISTS title TEXT,
+ADD COLUMN IF NOT EXISTS description TEXT;

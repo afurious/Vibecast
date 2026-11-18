@@ -1,5 +1,5 @@
 // === Imports
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { X, ExternalLink, KeyRound, Radio } from "lucide-react";
 
 // === Interfaces
@@ -16,7 +16,12 @@ interface RtmpModalProps {
   platform: RtmpPlatformConfig | null;
   isOpen: boolean;
   onClose: () => void;
-  onSave: (platform: string, rtmpUrl: string, streamKey: string) => Promise<void>;
+  onSave: (
+    platform: string,
+    rtmpUrl: string,
+    streamKey: string,
+    accessToken?: string
+  ) => Promise<void>;
 }
 
 // === Modal Component
@@ -28,26 +33,48 @@ export function RtmpModal({
 }: RtmpModalProps): React.JSX.Element | null {
   const [rtmpUrl, setRtmpUrl] = useState<string>(platform ? platform.defaultUrl : "");
   const [streamKey, setStreamKey] = useState<string>("");
+  const [accessToken, setAccessToken] = useState<string>("");
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (platform) {
+      setRtmpUrl(platform.defaultUrl);
+      setStreamKey("");
+      setAccessToken("");
+      setErrorMessage(null);
+    }
+  }, [platform]);
 
   if (!isOpen || !platform) {
     return null;
   }
 
+  const isFacebook = platform.id === "facebook";
+
   const handleFormSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
     setErrorMessage(null);
 
-    if (!rtmpUrl.trim() || !streamKey.trim()) {
-      setErrorMessage("Both Server URL and Stream Key are required.");
+    if (!rtmpUrl.trim() || (!streamKey.trim() && !accessToken.trim())) {
+      setErrorMessage(
+        isFacebook
+          ? "Please enter either a Facebook Access Token (for auto-live) or a Stream Key."
+          : "Both Server URL and Stream Key are required."
+      );
       return;
     }
 
     try {
       setIsSaving(true);
-      await onSave(platform.id, rtmpUrl.trim(), streamKey.trim());
+      await onSave(
+        platform.id,
+        rtmpUrl.trim(),
+        streamKey.trim(),
+        accessToken.trim() || undefined
+      );
       setStreamKey("");
+      setAccessToken("");
       onClose();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to save destination";
@@ -118,18 +145,51 @@ export function RtmpModal({
             />
           </div>
 
+          {isFacebook ? (
+            <div className="flex flex-col gap-1.5 rounded-xl bg-blue-500/5 border border-blue-500/20 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-blue-300 flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5 text-blue-400" />
+                  Facebook Access Token (1-Click Auto-Live with Title &amp; Description)
+                </label>
+                <a
+                  href="https://developers.facebook.com/tools/explorer"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[11px] font-semibold text-blue-400 hover:text-blue-300 underline"
+                >
+                  Get Token (publish_video)
+                </a>
+              </div>
+              <input
+                type="password"
+                value={accessToken}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
+                  setAccessToken(e.target.value)
+                }
+                placeholder="Paste EAA... token to go live automatically without opening Facebook"
+                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+              />
+              <span className="text-[11px] text-slate-400">
+                With an Access Token, clicking &ldquo;Go Live&rdquo; in VibeCast creates and publishes your Facebook Live post immediately using your VibeCast Title &amp; Description.
+              </span>
+            </div>
+          ) : null}
+
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
               <KeyRound className="w-3.5 h-3.5 text-slate-400" />
-              Stream Key (Encrypted with AES-256-GCM)
+              {isFacebook
+                ? "Or Manual Stream Key (Optional if Access Token is provided above)"
+                : "Stream Key (Encrypted with AES-256-GCM)"}
             </label>
             <input
               type="password"
               value={streamKey}
               onChange={(e: React.ChangeEvent<HTMLInputElement>): void => setStreamKey(e.target.value)}
-              placeholder="Paste secret stream key"
+              placeholder={isFacebook ? "FB-... (leave blank if using Access Token)" : "Paste secret stream key"}
               className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent font-mono"
-              required
+              required={!isFacebook || !accessToken.trim()}
             />
           </div>
 

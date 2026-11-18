@@ -18,7 +18,10 @@ use routes::{
     auth::{login, me, signup},
     oauth::{connect_platform, oauth_callback},
     rtmp_custom::{delete_destination, list_destinations, save_custom_rtmp, toggle_destination},
-    stream::{get_stream_status, handle_stream_started, handle_stream_stopped, stream_ws_handler},
+    stream::{
+        get_stream_status, handle_stream_started, handle_stream_stopped, push_browser_chunk,
+        start_browser_stream, start_test_stream, stop_user_stream, stream_ws_handler,
+    },
 };
 use services::{
     facebook::FacebookService,
@@ -129,6 +132,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/internal/stream-stopped", post(handle_stream_stopped))
         .route("/api/stream/status", get(get_stream_status))
         .route("/api/stream/ws", get(stream_ws_handler))
+        .route("/api/stream/browser/start", post(start_browser_stream))
+        .route("/api/stream/browser/chunk", post(push_browser_chunk))
+        .route("/api/stream/test/start", post(start_test_stream))
+        .route("/api/stream/stop", post(stop_user_stream))
         .layer(cors)
         .with_state(state);
 

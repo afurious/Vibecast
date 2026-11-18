@@ -90,6 +90,10 @@ impl YouTubeService {
         };
     }
 
+    pub fn is_configured(&self) -> bool {
+        return !self.client_id.trim().is_empty() && !self.client_id.starts_with("your_");
+    }
+
     pub fn get_authorization_url(&self, state: &str) -> String {
         return format!(
             "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fyoutube.force-ssl&access_type=offline&prompt=consent&state={}",
