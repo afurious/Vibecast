@@ -138,6 +138,21 @@ export const PLATFORMS: PlatformDefinition[] = [
       color: "bg-teal-500",
     },
   },
+  {
+    id: "x",
+    name: "X (Twitter)",
+    isOAuth: false,
+    badge: "RTMP / Live Studio",
+    color: "bg-black border border-slate-700",
+    rtmpConfig: {
+      id: "x",
+      name: "X (Twitter)",
+      defaultUrl: "rtmp://va.pscp.tv:80/x",
+      deepLink: "https://studio.x.com/producer",
+      deepLinkLabel: "Open X Media Studio Producer (studio.x.com)",
+      color: "bg-black border border-slate-700",
+    },
+  },
 ];
 
 // === Grid Component
