@@ -123,6 +123,21 @@ export const PLATFORMS: PlatformDefinition[] = [
       color: "bg-emerald-600",
     },
   },
+  {
+    id: "bigo",
+    name: "Bigo Live",
+    isOAuth: false,
+    badge: "RTMP / OBS Key",
+    color: "bg-teal-500",
+    rtmpConfig: {
+      id: "bigo",
+      name: "Bigo Live",
+      defaultUrl: "rtmp://live.bigo.tv/live",
+      deepLink: "https://www.bigo.tv",
+      deepLinkLabel: "Open Bigo Live (bigo.tv)",
+      color: "bg-teal-500",
+    },
+  },
 ];
 
 // === Grid Component

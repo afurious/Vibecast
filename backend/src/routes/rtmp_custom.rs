@@ -73,7 +73,9 @@ pub async fn save_custom_rtmp(
     Json(payload): Json<CustomRtmpRequest>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
     let platform = payload.platform.to_lowercase();
-    let valid_platforms = ["tiktok", "instagram", "kick", "custom", "twitch", "youtube", "facebook"];
+    let valid_platforms = [
+        "tiktok", "instagram", "kick", "custom", "twitch", "youtube", "facebook", "bigo", "bigolive",
+    ];
     if !valid_platforms.contains(&platform.as_str()) {
         return Err((
             StatusCode::BAD_REQUEST,
